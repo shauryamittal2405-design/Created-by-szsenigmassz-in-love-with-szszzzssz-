@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SZSENIGMASSZ | The Digital Universe</title>
+    
+    <!-- Premium Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;700&family=Montserrat:wght@200;300;400&display=swap" rel="stylesheet">
+    
+    <!-- GSAP for Cinematic Animations -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    
+    <!-- Three.js for WebGL & 3D Environment -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <style>
+        :root {
+            --bg-color: #000000;
+            --text-glow-cyan: rgba(0, 255, 255, 0.4);
+            --text-glow-gold: rgba(255, 215, 0, 0.3);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-color);
+            overflow: hidden;
+            font-family: 'Montserrat', sans-serif;
+            color: #ffffff;
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* Blackout overlay for transitions */
+        #cinematic-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        /* Final Text Container */
+        #text-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 20;
+            text-align: center;
+            width: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .title {
+            font-family: 'Cinzel', serif;
+            font-size: clamp(3rem, 6vw, 8rem);
+            font-weight: 500;
+            letter-spacing: 0.2em;
+            margin-bottom: 20px;
+            opacity: 0;
+            text-transform: uppercase;
+            color: #ffffff;
+            text-shadow: 0 0 30px rgba(255, 255, 255, 0.1);
+        }
+
+        .subtitle {
+            font-family: 'Montserrat', sans-serif;
+            font-size: clamp(1rem, 1.5vw, 2rem);
+            font-weight: 200;
+            letter-spacing: 0.5em;
+            opacity: 0;
+            text-transform: uppercase;
+            color: #a0a5b5;
+        }
+
+        /* Initial Start Button (Invisible until hovered, for audio/start context) */
+        #start-trigger {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 50;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0,0,0,0.9);
+            transition: opacity 2s ease;
+        }
+
+        #start-text {
+            font-size: 14px;
+            letter-spacing: 0.4em;
+            text-transform: uppercase;
+            color: #555;
+            animation: pulse 3s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- WebGL Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Screen Overlays -->
+    <div id="cinematic-overlay"></div>
+
+    <!-- Text Reveal -->
+    <div id="text-container">
+        <h1 class="title" id="main-title">SZSENIGMASSZ</h1>
+        <h2 class="subtitle" id="sub-title">Welcome to the Digital Universe</h2>
+    </div>
+
+    <!-- Start Trigger (Required to ensure smooth unthrottled WebGL initialization) -->
+    <div id="start-trigger">
+        <div id="start-text">Initiate Journey</div>
+    </div>
+
+    <!-- Core Logic -->
+    <script>
+        // --- 1. SETUP THREE.JS SCENE ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        // Deep space fog
+        scene.fog = new THREE.FogExp2(0x000000, 0.0005);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 15000);
+        camera.position.set(0, 0, 5000); // Start far out in deep space
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        container.appendChild(renderer.domElement);
+
+        // --- 2. PROCEDURAL GENERATION ---
+
+        // A. Background Starfield
+        const starGeometry = new THREE.BufferGeometry();
+        const starCount = 30000;
+        const starPos = new Float32Array(starCount * 3);
+        const starColors = new Float32Array(starCount * 3);
+        const colorPalette = [
+            new THREE.Color(0xffffff), // White
+            new THREE.Color(0xaaccff), // Blueish
+            new THREE.Color(0xffd700), // Gold
+            new THREE.Color(0xaa00ff)  // Purple
+        ];
+
+        for(let i = 0; i < starCount; i++) {
+            // Random distribution in a massive sphere
+            const radius = 6000 + Math.random() * 4000;
+            const theta = Math.random() * 2 * Math.PI;
+            const phi = Math.acos(Math.random() * 2 - 1);
+            
+            starPos[i*3] = radius * Math.sin(phi) * Math.cos(theta);
+            starPos[i*3+1] = radius * Math.sin(phi) * Math.sin(theta);
+            starPos[i*3+2] = radius * Math.cos(phi);
+
+            const color = colorPalette[Math.floor(Math.random() * colorPalette.length)];
+            starColors[i*3] = color.r;
+            starColors[i*3+1] = color.g;
+            starColors[i*3+2] = color.b;
+        }
+        starGeometry.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+        starGeometry.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
+
+        const starMaterial = new THREE.PointsMaterial({
+            size: 2.0,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const starField = new THREE.Points(starGeometry, starMaterial);
+        scene.add(starField);
+
+        // B. Deep Space Galaxy (Spiral)
+        const galaxyGeometry = new THREE.BufferGeometry();
+        const galaxyCount = 50000;
+        const galPos = new Float32Array(galaxyCount * 3);
+        const galColors = new Float32Array(galaxyCount * 3);
+
+        for(let i = 0; i < galaxyCount; i++) {
+            const r = Math.random() * 800;
+            const branch = i % 3; // 3 arm spiral
+            const spin = r * 0.005;
+            const angle = (branch * ((Math.PI * 2) / 3)) + spin;
+
+            const randomX = Math.pow(Math.random(), 3) * (Math.random() < 0.5 ? 1 : -1) * 80;
+            const randomY = Math.pow(Math.random(), 3) * (Math.random() < 0.5 ? 1 : -1) * 80;
+            const randomZ = Math.pow(Math.random(), 3) * (Math.random() < 0.5 ? 1 : -1) * 40;
+
+            galPos[i*3] = Math.cos(angle) * r + randomX;
+            galPos[i*3+1] = randomY;
+            galPos[i*3+2] = Math.sin(angle) * r + randomZ;
+
+            // Gradient: Center is bright cyan/white, edges are deep purple
+            const mixRatio = r / 800;
+            const cColor = new THREE.Color(0x00ffff).lerp(new THREE.Color(0x2b00ff), mixRatio);
+            galColors[i*3] = cColor.r;
+            galColors[i*3+1] = cColor.g;
+            galColors[i*3+2] = cColor.b;
+        }
+        galaxyGeometry.setAttribute('position', new THREE.BufferAttribute(galPos, 3));
+        galaxyGeometry.setAttribute('color', new THREE.BufferAttribute(galColors, 3));
+
+        const galaxyMaterial = new THREE.PointsMaterial({
+            size: 1.5,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const galaxy = new THREE.Points(galaxyGeometry, galaxyMaterial);
+        galaxy.position.z = 2000;
+        scene.add(galaxy);
+
+        // C. Earth / Procedural Planet
+        const earthGroup = new THREE.Group();
+        earthGroup.position.z = 0;
+        
+        // Custom Earth Shader (Procedural Atmosphere & Noise)
+        const earthVertexShader = `
+            varying vec2 vUv;
+            varying vec3 vNormal;
+            void main() {
+                vUv = uv;
+                vNormal = normalize(normalMatrix * normal);
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `;
+        const earthFragmentShader = `
+            varying vec2 vUv;
+            varying vec3 vNormal;
+            uniform float time;
+            uniform float opacity;
+            
+            // Simple noise function
+            float rand(vec2 n) { return fract(sin(dot(n, vec2(12.9898, 4.1414))) * 43758.5453); }
+            float noise(vec2 p){
+                vec2 ip = floor(p); vec2 u = fract(p); u = u*u*(3.0-2.0*u);
+                float res = mix(mix(rand(ip), rand(ip+vec2(1.0,0.0)), u.x), mix(rand(ip+vec2(0.0,1.0)), rand(ip+vec2(1.0,1.0)), u.x), u.y);
+                return res*res;
+            }
+            
+            void main() {
+                // Ocean base
+                vec3 color = vec3(0.02, 0.1, 0.3);
+                
+                // Procedural continents (India/Asia focus simulated by noise density)
+                float n = noise(vUv * 10.0 + vec2(time * 0.01, 0.0));
+                if(n > 0.4) { color = vec3(0.05, 0.2, 0.1); } // Land
+                if(n > 0.6) { color = vec3(0.4, 0.3, 0.1); } // Mountains/Desert
+                
+                // City lights (Lucknow/India golden glow) on dark side/land
+                float lights = noise(vUv * 50.0);
+                if(n > 0.4 && lights > 0.8) {
+                    color += vec3(0.8, 0.6, 0.1) * (lights - 0.8) * 5.0;
+                }
+
+                // Atmosphere rim lighting
+                float intensity = 1.0 - dot(vNormal, vec3(0.0, 0.0, 1.0));
+                vec3 atmosphere = vec3(0.3, 0.6, 1.0) * pow(intensity, 1.5);
+                
+                gl_FragColor = vec4(color + atmosphere, opacity);
+            }
+        `;
+        
+        const earthMaterial = new THREE.ShaderMaterial({
+            vertexShader: earthVertexShader,
+            fragmentShader: earthFragmentShader,
+            uniforms: {
+                time: { value: 0 },
+                opacity: { value: 0.0 }
+            },
+            transparent: true
+        });
+        const earthGeometry = new THREE.SphereGeometry(100, 64, 64);
+        const earth = new THREE.Mesh(earthGeometry, earthMaterial);
+        earthGroup.add(earth);
+
+        // Atmosphere glow ring
+        const atmosMaterial = new THREE.MeshBasicMaterial({
+            color: 0x0066ff,
+            transparent: true,
+            opacity: 0,
+            blending: THREE.AdditiveBlending,
+            side: THREE.BackSide
+        });
+        const atmosGeometry = new THREE.SphereGeometry(105, 64, 64);
+        const atmosphere = new THREE.Mesh(atmosGeometry, atmosMaterial);
+        earthGroup.add(atmosphere);
+        scene.add(earthGroup);
+
+        // D. Lucknow City Grid (Golden Particles)
+        const gridGroup = new THREE.Group();
+        gridGroup.position.set(0, 0, -500); // Behind Earth for seamless transition
+
+        const gridGeom = new THREE.BufferGeometry();
+        const gridCount = 20000;
+        const gridPos = new Float32Array(gridCount * 3);
+        const gridColors = new Float32Array(gridCount * 3);
+
+        for(let i=0; i<gridCount; i++) {
+            // Flattened landscape representing the city grid
+            gridPos[i*3] = (Math.random() - 0.5) * 1000;
+            gridPos[i*3+1] = (Math.random() - 0.5) * 1000;
+            gridPos[i*3+2] = (Math.random() - 0.5) * 200;
+
+            const dist = Math.sqrt(gridPos[i*3]**2 + gridPos[i*3+1]**2);
+            // Core is bright gold, edges are deep cyan (Data/City aesthetic)
+            const cColor = new THREE.Color(0xffaa00).lerp(new THREE.Color(0x00f0ff), dist/500);
+            gridColors[i*3] = cColor.r;
+            gridColors[i*3+1] = cColor.g;
+            gridColors[i*3+2] = cColor.b;
+        }
+        gridGeom.setAttribute('position', new THREE.BufferAttribute(gridPos, 3));
+        gridGeom.setAttribute('color', new THREE.BufferAttribute(gridColors, 3));
+
+        const gridMat = new THREE.PointsMaterial({
+            size: 2.0,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const cityGrid = new THREE.Points(gridGeom, gridMat);
+        gridGroup.add(cityGrid);
+        scene.add(gridGroup);
+
+        // --- 3. ANIMATION RENDER LOOP ---
+        const clock = new THREE.Clock();
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            const elapsedTime = clock.getElapsedTime();
+
+            // Rotate objects smoothly
+            galaxy.rotation.y = elapsedTime * 0.05;
+            galaxy.rotation.z = elapsedTime * 0.02;
+            
+            earthGroup.rotation.y = elapsedTime * 0.08;
+            earthMaterial.uniforms.time.value = elapsedTime;
+
+            cityGrid.rotation.z = elapsedTime * 0.02;
+
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // --- 4. CINEMATIC TIMELINE (GSAP) ---
+        function startCinematicJourney() {
+            document.getElementById('start-trigger').style.opacity = '0';
+            setTimeout(() => { document.getElementById('start-trigger').style.display = 'none'; }, 2000);
+
+            const tl = gsap.timeline();
+
+            // Phase 1: Deep Universe (Fade from Black)
+            tl.to("#cinematic-overlay", { opacity: 0, duration: 4, ease: "power2.inOut" }, 0);
+            tl.to(starMaterial, { opacity: 0.8, duration: 5, ease: "power2.inOut" }, 1);
+            tl.to(galaxyMaterial, { opacity: 1, duration: 5, ease: "power2.inOut" }, 2);
+
+            // Phase 2: Cosmic Camera Movement (Forward acceleration)
+            tl.to(camera.position, { z: 3000, duration: 8, ease: "power1.inOut" }, 3);
+
+            // Phase 3: Galaxy Tunnel Warp
+            tl.to(camera.position, { z: 800, duration: 6, ease: "power3.in" }, 10);
+            tl.to(camera, { fov: 120, duration: 5, ease: "power2.in", onUpdate: () => camera.updateProjectionMatrix() }, 10);
+
+            // Phase 4: Solar System / Earth Reveal
+            tl.to(camera, { fov: 60, duration: 4, ease: "power2.out", onUpdate: () => camera.updateProjectionMatrix() }, 15);
+            tl.to(earthMaterial.uniforms.opacity, { value: 1, duration: 3, ease: "power1.inOut" }, 14);
+            tl.to(atmosMaterial, { opacity: 0.6, duration: 3, ease: "power1.inOut" }, 14);
+            tl.to(camera.position, { z: 250, duration: 6, ease: "power2.out" }, 15);
+
+            // Phase 5: Earth Entry (Asia -> India -> UP)
+            tl.to(camera.position, { z: 101, duration: 5, ease: "power2.in" }, 20); // Zooming right to the surface
+            tl.to(earthMaterial.uniforms.opacity, { value: 0, duration: 2, ease: "power2.in" }, 23); // Fade earth geometry
+            tl.to(atmosMaterial, { opacity: 0, duration: 2 }, 23);
+
+            // Phase 6: Lucknow City Lights Grid
+            tl.to(gridMat, { opacity: 1, duration: 3, ease: "power1.inOut" }, 22);
+            tl.to(camera.position, { z: -400, duration: 6, ease: "power1.inOut" }, 23); // Travel through grid
+            
+            // Phase 7: Final Dive into a singular digital light
+            tl.to(camera.position, { z: -490, duration: 4, ease: "power3.in" }, 28);
+            tl.to(camera, { fov: 150, duration: 4, ease: "power3.in", onUpdate: () => camera.updateProjectionMatrix() }, 28);
+
+            // Phase 8: Whiteout / Calm Black Rest
+            tl.to("#cinematic-overlay", { opacity: 1, duration: 1.5, ease: "power2.inOut" }, 31);
+            
+            // Phase 9: Text Reveal
+            tl.call(() => {
+                // Cleanup heavy geometry for performance in final screen
+                scene.remove(starField);
+                scene.remove(galaxy);
+                scene.remove(earthGroup);
+                scene.remove(gridGroup);
+            }, null, 33);
+
+            tl.to("#cinematic-overlay", { opacity: 0.8, duration: 2, ease: "power2.out" }, 33); // Soft dark background
+            tl.to("#main-title", { opacity: 1, y: 0, duration: 4, ease: "power2.out" }, 34);
+            tl.to("#main-title", { textShadow: "0 0 40px rgba(0, 255, 255, 0.6), 0 0 80px rgba(138, 43, 226, 0.4)", duration: 4 }, 35);
+            tl.to("#sub-title", { opacity: 1, y: 0, duration: 4, ease: "power2.out" }, 36);
+
+            // Parallax on text mouse move
+            tl.call(initMouseParallax, null, 38);
+        }
+
+        // Add event listener to trigger the experience
+        document.getElementById('start-trigger').addEventListener('click', startCinematicJourney);
+
+        // --- 5. POST-REVEAL MOUSE PARALLAX ---
+        function initMouseParallax() {
+            document.addEventListener('mousemove', (e) => {
+                const x = (e.clientX / window.innerWidth - 0.5) * 20;
+                const y = (e.clientY / window.innerHeight - 0.5) * 20;
+                
+                gsap.to("#main-title", {
+                    x: x,
+                    y: y,
+                    duration: 2,
+                    ease: "power2.out"
+                });
+                gsap.to("#sub-title", {
+                    x: x * 1.5,
+                    y: y * 1.5,
+                    duration: 2,
+                    ease: "power2.out"
+                });
+            });
+        }
+
+        // --- 6. WINDOW RESIZE HANDLING ---
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+    </script>
+</body>
+</html>
